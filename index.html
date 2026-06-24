@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Riff — Play in the margins</title>
+<meta name="description" content="Riff clips to the edge of your desk and turns the way you already tap into music. And on the days you need it, a certain beat fires a shortcut. Join the waitlist." />
+
+<link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+<link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@800,700,500,400&f[]=general-sans@400,500,600&display=swap" rel="stylesheet" />
+
+<style>
+  :root{
+    --paper:#EBE8E1;
+    --paper-2:#F2F0EA;
+    --ink:#141310;
+    --muted:#79736A;
+    --line:rgba(20,19,16,.14);
+    --gl:rgba(20,19,16,.08);
+    --acc:#F3C100;
+    --acc-press:#E0AE00;
+
+    --maxw:1360px;
+    --fd:"Cabinet Grotesk", system-ui, sans-serif;
+    --fb:"General Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+
+  body{margin:0;font-family:var(--fb);background:var(--paper);color:var(--ink);
+    -webkit-font-smoothing:antialiased;line-height:1.55;overflow-x:hidden}
+  body.intro-locked{overflow:hidden;height:100vh}
+
+  h1,h2,h3{font-family:var(--fd);font-weight:800;letter-spacing:-.035em;line-height:.92;margin:0}
+  p{margin:0}
+  a{color:inherit}
+  img{max-width:100%;display:block}
+  ::selection{background:var(--ink);color:var(--paper)}
+
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 clamp(20px,3.5vw,52px)}
+
+  /* canvas quadtree field */
+  #gl{position:fixed;inset:0;z-index:0;pointer-events:none;display:block;opacity:.5}
+  /* visible structural grid overlay */
+  .gridlines{position:fixed;inset:0;z-index:1;pointer-events:none;
+    background-image:linear-gradient(90deg,var(--gl) 1px,transparent 1px),linear-gradient(180deg,var(--gl) 1px,transparent 1px);
+    background-size:12.5% 100%,100% 16.6667%}
+
+  #scrollbar{position:fixed;top:0;left:0;height:2px;width:0;background:var(--acc);z-index:70}
+
+  section,header,footer,.marquee{position:relative;z-index:3}
+
+  .meta{font-family:var(--fb);font-size:.7rem;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+  .sec-label{font-family:var(--fb);font-size:.72rem;font-weight:600;letter-spacing:.24em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:1.4rem}
+  .sec-label b{color:var(--ink);font-weight:600}
+
+  .btn{display:inline-flex;align-items:center;gap:.55rem;font-family:var(--fb);font-weight:600;font-size:1rem;
+    border:1.5px solid var(--ink);padding:.92rem 1.7rem;cursor:pointer;text-decoration:none;border-radius:0;
+    transition:transform .16s cubic-bezier(.16,1,.3,1), background .2s, color .2s}
+  .btn:active{transform:scale(.97)}
+  .btn-primary{background:var(--acc);color:var(--ink);border-color:var(--acc)}
+  .btn-primary:hover{background:var(--acc-press);border-color:var(--acc-press)}
+  .btn-ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  .btn-ghost:hover{border-color:var(--ink)}
+
+  /* ---------- INTRO ---------- */
+  #intro{position:fixed;inset:0;z-index:90;background:var(--paper);color:var(--ink);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:38px;text-align:center;padding:24px;
+    transition:opacity .9s ease, visibility .9s ease}
+  #intro.hide{opacity:0;visibility:hidden}
+  .intro-mark{font-family:var(--fd);font-weight:800;font-size:clamp(4.4rem,16vw,12rem);letter-spacing:-.05em;line-height:.8}
+  .intro-pads{display:flex;gap:14px}
+  .ipad{width:clamp(38px,8vw,54px);height:clamp(38px,8vw,54px);background:transparent;border:1.5px solid var(--ink);
+    transition:transform .12s ease, background .12s ease}
+  .ipad.lit{background:var(--acc);border-color:var(--acc);transform:translateY(-7px)}
+  .tap-btn{font-family:var(--fb);font-weight:600;font-size:1.02rem;color:var(--paper);background:var(--ink);border:none;
+    padding:1.02rem 2.3rem;cursor:pointer;transition:transform .18s cubic-bezier(.16,1,.3,1)}
+  .tap-btn:hover{transform:translateY(-2px)}
+  .intro-sub{font-size:.78rem;color:var(--muted);letter-spacing:.18em;text-transform:uppercase}
+  .skip{position:absolute;bottom:24px;right:28px;background:none;border:none;color:var(--muted);font-family:var(--fb);font-size:.78rem;cursor:pointer;letter-spacing:.14em;text-transform:uppercase}
+  .skip:hover{color:var(--ink)}
+
+  /* ---------- NAV ---------- */
+  header.nav{position:fixed;top:0;left:0;right:0;z-index:60;height:64px;display:flex;align-items:center;
+    background:rgba(235,232,225,.66);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+  .nav .wrap{display:flex;align-items:center;justify-content:space-between;width:100%}
+  .brand{font-family:var(--fd);font-weight:800;font-size:1.5rem;letter-spacing:-.04em;text-decoration:none;color:var(--ink)}
+  .nav-links{display:flex;gap:26px}
+  .nav-links a{font-family:var(--fb);font-size:.82rem;font-weight:500;letter-spacing:.04em;text-decoration:none;color:var(--ink);opacity:.8}
+  .nav-links a:hover{opacity:1}
+  .nav-right{display:flex;align-items:center;gap:16px}
+  .mute{width:30px;height:30px;border:1.5px solid var(--ink);background:transparent;cursor:pointer;display:grid;place-items:center;color:var(--ink)}
+  .mute:active{transform:scale(.92)}
+  .mute svg{width:15px;height:15px}
+  .node{width:9px;height:9px;background:var(--acc)}
+  @media (max-width:760px){.nav-links{display:none}}
+
+  .reveal{opacity:0;transform:translateY(30px);transition:opacity .8s cubic-bezier(.16,1,.3,1), transform .8s cubic-bezier(.16,1,.3,1)}
+  .reveal.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){.reveal{opacity:1;transform:none;transition:none}}
+
+  .bw{filter:saturate(1.02);transition:filter .5s ease, transform .5s ease}
+  .bw:hover{filter:saturate(1.08)}
+
+  /* ---------- HERO ---------- */
+  .hero{min-height:100dvh;display:grid;grid-template-columns:repeat(12,1fr);grid-template-rows:auto 1fr auto;
+    align-items:center;padding:96px 0 40px;gap:18px}
+  .hero-kicker{grid-column:1 / 7;grid-row:1;align-self:start;padding-top:14px}
+  .hero-kicker .meta{display:block;margin-bottom:8px}
+  .hero-kicker .k{font-family:var(--fd);font-size:clamp(1.1rem,1.6vw,1.4rem);font-weight:500;max-width:30ch;letter-spacing:-.01em}
+  .hero-photo-wrap{grid-column:6 / 12;grid-row:2;position:relative}
+  .hero-photo{width:100%;aspect-ratio:4/5;object-fit:cover}
+  .hero-word{grid-column:1 / 11;grid-row:2;align-self:center;justify-self:start;z-index:5;pointer-events:none;
+    font-family:var(--fd);font-weight:800;font-size:clamp(6rem,23vw,21rem);line-height:.78;letter-spacing:-.06em;
+    color:var(--ink)}
+  .hero-foot{grid-column:1 / 6;grid-row:3;align-self:end}
+  .hero-foot p{font-size:clamp(1rem,1.4vw,1.18rem);color:var(--muted);max-width:34ch;margin-bottom:1.4rem}
+  .hero-actions{display:flex;gap:12px;flex-wrap:wrap}
+  .hero-page{grid-column:11 / 13;grid-row:3;align-self:end;justify-self:end;text-align:right}
+  .hero-page .n{font-family:var(--fd);font-size:3rem;font-weight:500;line-height:.8}
+  .hero-page .meta{display:block;margin-top:6px}
+  @media (max-width:900px){
+    .hero{grid-template-columns:1fr;grid-template-rows:auto auto auto auto;min-height:auto;padding-top:96px}
+    .hero-kicker,.hero-photo-wrap,.hero-foot,.hero-page{grid-column:1 / -1}
+    .hero-word{grid-column:1 / -1;grid-row:auto;position:static;color:var(--ink);font-size:clamp(4rem,20vw,8rem);margin:8px 0}
+    .hero-photo{aspect-ratio:4/3}
+    .hero-page{justify-self:start;text-align:left}
+  }
+
+  /* ---------- PLAY STRIP ---------- */
+  .playbar{border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);padding:22px 0}
+  .playbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .playbar .lbl{font-family:var(--fb);font-size:.82rem;color:var(--muted);letter-spacing:.04em;max-width:30ch}
+  .playbar .lbl b{color:var(--ink);font-weight:600}
+  .pad-strip{display:flex;gap:12px;flex:1;min-width:280px;max-width:560px}
+  .bigpad{flex:1;height:72px;background:transparent;border:1.5px solid var(--ink);position:relative;cursor:pointer;overflow:hidden;
+    transition:transform .12s cubic-bezier(.16,1,.3,1), background .16s}
+  .bigpad .key{position:absolute;left:10px;top:8px;font-family:var(--fb);font-weight:600;font-size:.76rem;color:var(--muted);letter-spacing:.06em}
+  .bigpad:hover{transform:translateY(-3px)}
+  .bigpad.hit{background:var(--acc);border-color:var(--acc);transform:translateY(-5px)}
+  .bigpad.hit .key{color:var(--ink)}
+
+  /* ---------- INSIGHT ---------- */
+  .insight{padding:140px 0}
+  .insight .inner{max-width:64%}
+  .insight h2{font-size:clamp(2.4rem,5.4vw,5rem);font-weight:800}
+  .insight .note{margin-top:2rem;max-width:48ch;color:var(--muted);font-size:1.16rem;margin-left:20%}
+  @media (max-width:900px){.insight .inner{max-width:100%}.insight .note{margin-left:0}}
+
+  /* ---------- TURN ---------- */
+  .turn{padding:140px 0}
+  .turn .inner{max-width:72%;margin-left:auto;text-align:right}
+  .turn h2{font-size:clamp(2.8rem,7vw,6.2rem);font-weight:800}
+  .turn p{margin:2rem 0 0 auto;max-width:50ch;color:var(--muted);font-size:1.18rem}
+  @media (max-width:900px){.turn .inner{max-width:100%;text-align:left}.turn p{margin-left:0}}
+
+  /* ---------- MODES ---------- */
+  .mode{padding:100px 0}
+  .mode-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:36px;align-items:center}
+  .mode-text{grid-column:1 / 6}
+  .mode-media{grid-column:7 / 13}
+  .mode-grid.flip .mode-text{grid-column:8 / 13;order:2}
+  .mode-grid.flip .mode-media{grid-column:1 / 7}
+  .mode h2{font-size:clamp(2.2rem,4.4vw,3.6rem);margin-top:.4rem;font-weight:800}
+  .mode p{margin-top:1.4rem;max-width:42ch;color:var(--muted);font-size:1.1rem}
+  .mode-photo{width:100%;aspect-ratio:4/3;object-fit:cover}
+  .voices{display:flex;flex-wrap:wrap;gap:10px;margin-top:1.8rem}
+  .voice{border:1.5px solid var(--line);padding:.52rem 1.15rem;font-family:var(--fb);font-weight:600;font-size:.92rem;cursor:pointer;
+    background:transparent;color:var(--ink);transition:background .18s, color .18s, border-color .18s, transform .15s}
+  .voice:hover{transform:translateY(-2px);border-color:var(--ink)}
+  .voice.active{background:var(--acc);color:var(--ink);border-color:var(--acc)}
+  @media (max-width:900px){
+    .mode-grid{grid-template-columns:1fr;gap:28px}
+    .mode-text,.mode-media,.mode-grid.flip .mode-text,.mode-grid.flip .mode-media{grid-column:1 / -1}
+    .mode-grid.flip .mode-text{order:0}
+  }
+
+  /* ---------- OBJECT (irregular bento) ---------- */
+  .object{padding:130px 0}
+  .object-head{max-width:54ch;margin-bottom:48px}
+  .object h2{font-size:clamp(2.4rem,5vw,4.4rem);font-weight:800}
+  .object p{color:var(--muted);font-size:1.14rem;margin-top:1.2rem}
+  .bento{display:grid;grid-template-columns:repeat(6,1fr);grid-auto-rows:120px;gap:14px}
+  .cell{overflow:hidden;position:relative;border:1px solid var(--line)}
+  .cell img{width:100%;height:100%;object-fit:cover}
+  .c1{grid-column:1 / 4;grid-row:1 / 4}
+  .c2{grid-column:4 / 7;grid-row:1 / 3}
+  .c3{grid-column:4 / 6;grid-row:3 / 5}
+  .c4{grid-column:6 / 7;grid-row:3 / 6}
+  .c5{grid-column:1 / 4;grid-row:4 / 6}
+  .cell.note{display:flex;flex-direction:column;justify-content:flex-end;padding:22px;border:none;background:var(--ink);color:var(--paper)}
+  .cell.note.inv{background:transparent;color:var(--ink);border:1px solid var(--ink)}
+  .cell.note .k{font-family:var(--fd);font-size:1.35rem;font-weight:800;line-height:1.04;letter-spacing:-.02em}
+  .cell.note .v{margin-top:.55rem;font-size:.9rem;opacity:.85}
+  @media (max-width:900px){
+    .bento{grid-template-columns:repeat(2,1fr);grid-auto-rows:140px}
+    .c1,.c2,.c3,.c4,.c5{grid-column:auto;grid-row:auto}
+    .c1{grid-column:1 / 3;grid-row:span 2}
+  }
+
+  /* ---------- VISION ---------- */
+  .vision{padding:130px 0}
+  .vision-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:44px;align-items:center}
+  .vision-text{grid-column:1 / 7}
+  .vision-list{grid-column:8 / 13}
+  .vision h2{font-size:clamp(2.2rem,4.6vw,3.8rem);max-width:14ch;font-weight:800}
+  .vision p{margin-top:1.5rem;color:var(--muted);font-size:1.12rem;max-width:46ch}
+  .stat-row{display:flex;gap:44px;margin-top:36px;flex-wrap:wrap}
+  .stat .n{font-family:var(--fd);font-size:2.3rem;font-weight:700;line-height:1;letter-spacing:-.03em}
+  .stat .l{font-size:.9rem;color:var(--muted);margin-top:.5rem;max-width:18ch}
+  .perks{list-style:none;margin:0;padding:0;display:grid;gap:0;border-top:1px solid var(--line)}
+  .perk{display:flex;gap:16px;align-items:flex-start;padding:20px 0;border-bottom:1px solid var(--line)}
+  .perk .ic{flex:0 0 auto;font-family:var(--fd);font-weight:700;font-size:1.1rem;width:28px}
+  .perk b{font-weight:600;font-size:1.05rem}
+  .perk span{display:block;color:var(--muted);font-size:.95rem;margin-top:.25rem}
+  @media (max-width:900px){.vision-grid{grid-template-columns:1fr;gap:34px}.vision-text,.vision-list{grid-column:1 / -1}}
+
+  /* ---------- WAITLIST ---------- */
+  .cta{padding:140px 0 120px;text-align:center}
+  .cta h2{font-size:clamp(3rem,7vw,6.2rem);max-width:16ch;margin:0 auto;font-weight:800}
+  .cta .sub{margin:1.8rem auto 0;max-width:46ch;color:var(--muted);font-size:1.16rem}
+  form.signup{margin:42px auto 0;max-width:560px;display:flex;flex-direction:column;gap:12px;text-align:left}
+  .field-row{display:flex;gap:12px}
+  .field{flex:1;display:flex;flex-direction:column;gap:7px}
+  .field label{font-size:.72rem;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+  .field input{font-family:var(--fb);font-size:1.02rem;color:var(--ink);background:var(--paper-2);border:1.5px solid var(--line);border-radius:0;padding:.98rem 1.1rem;width:100%;transition:border-color .18s}
+  .field input::placeholder{color:#9a9488}
+  .field input:focus{outline:none;border-color:var(--ink)}
+  .signup .btn-primary{justify-content:center;padding:1.08rem 1.6rem;font-size:1.04rem}
+  .formhint{font-size:.84rem;color:var(--muted);text-align:center;margin-top:6px}
+  .err{color:#a3291c;font-size:.86rem;min-height:1em}
+  .success{margin:40px auto 0;max-width:560px;background:var(--ink);color:var(--paper);padding:38px;display:none}
+  .success.show{display:block;animation:popin .5s cubic-bezier(.16,1,.3,1)}
+  @keyframes popin{from{opacity:0;transform:scale(.97) translateY(10px)}to{opacity:1;transform:none}}
+  .success h3{font-size:1.9rem;font-weight:800}
+  .success p{margin-top:.8rem;color:rgba(235,232,225,.78)}
+  .success .pads{display:flex;gap:12px;justify-content:center;margin:22px 0 6px}
+  .success .pads i{width:28px;height:28px;background:var(--paper);display:inline-block;animation:bounce 1s ease-in-out infinite}
+  .success .pads i:nth-child(2){animation-delay:.12s}.success .pads i:nth-child(3){animation-delay:.24s}.success .pads i:nth-child(4){animation-delay:.36s}
+  @keyframes bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-11px)}}
+  @media (prefers-reduced-motion:reduce){.success .pads i{animation:none}}
+  .share{margin-top:20px;display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .success .btn{border-color:rgba(235,232,225,.5);color:var(--paper)}
+  .success .btn-primary{background:var(--paper);color:var(--ink);border-color:var(--paper)}
+  @media (max-width:560px){.field-row{flex-direction:column}}
+
+  footer{padding:48px 0;border-top:1px solid var(--ink)}
+  footer .wrap{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+  footer small{color:var(--muted);letter-spacing:.04em}
+  .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+</style>
+</head>
+<body class="intro-locked">
+
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="gridlines" aria-hidden="true"></div>
+<div id="scrollbar" aria-hidden="true"></div>
+
+<!-- ===================== INTRO ===================== -->
+<div id="intro" role="dialog" aria-label="Riff intro">
+  <div class="intro-mark">Riff</div>
+  <div class="intro-pads" aria-hidden="true">
+    <span class="ipad" data-i="0"></span><span class="ipad" data-i="1"></span>
+    <span class="ipad" data-i="2"></span><span class="ipad" data-i="3"></span>
+  </div>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:16px">
+    <button class="tap-btn" id="tapBegin">Tap to play</button>
+    <span class="intro-sub" id="introSub">Sound on. Tap a beat to come in.</span>
+  </div>
+  <button class="skip" id="skipIntro">Skip</button>
+</div>
+
+<!-- ===================== NAV ===================== -->
+<header class="nav">
+  <div class="wrap">
+    <a href="#top" class="brand">Riff</a>
+    <nav class="nav-links">
+      <a href="#instrument">Instrument</a>
+      <a href="#macro">Shortcuts</a>
+      <a href="#object">The object</a>
+      <a href="#waitlist">Early access</a>
+    </nav>
+    <div class="nav-right">
+      <button class="mute" id="muteBtn" aria-label="Toggle sound" aria-pressed="false">
+        <svg id="muteIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/></svg>
+      </button>
+      <span class="node" aria-hidden="true"></span>
+    </div>
+  </div>
+</header>
+
+<a id="top"></a>
+
+<!-- ===================== HERO ===================== -->
+<section class="hero wrap">
+  <div class="hero-kicker reveal in">
+    <span class="meta">Riff &nbsp;/&nbsp; a desk instrument, no.01</span>
+    <p class="k">You drum on your desk all day. We finally gave it an instrument.</p>
+  </div>
+  <div class="hero-word" aria-hidden="true">play.</div>
+  <div class="hero-photo-wrap reveal in">
+    <img class="hero-photo bw" alt="Riff: a slim walnut tap-pad instrument clipped to the edge of a desk." src="https://d8j0ntlcm91z4.cloudfront.net/user_3A6dIHr4CQoqC3nbjZ7ejRDgRsh/hf_20260622_083409_e902cb0a-d54c-477d-ba6f-5ebdbd5b2267.png" />
+  </div>
+  <h1 class="visually-hidden">Riff. Play in the margins.</h1>
+  <div class="hero-foot reveal in">
+    <p>Riff clips to the edge of your desk and turns those idle taps into real music. Knock the right beat, and it fires a shortcut too.</p>
+    <div class="hero-actions">
+      <a href="#waitlist" class="btn btn-primary">Get early access</a>
+      <a href="#instrument" class="btn btn-ghost">Hear it play</a>
+    </div>
+  </div>
+  <div class="hero-page reveal in">
+    <div class="n">01</div>
+    <span class="meta">/ 05</span>
+  </div>
+</section>
+
+<!-- ===================== PLAY STRIP ===================== -->
+<div class="playbar">
+  <div class="wrap">
+    <p class="lbl">Go on, make a beat. <b>Tap the pads</b>, or mash <b>A S D F</b>.</p>
+    <div class="pad-strip" role="group" aria-label="Play the demo pads">
+      <button class="bigpad" data-i="0" data-key="a"><span class="key">A</span></button>
+      <button class="bigpad" data-i="1" data-key="s"><span class="key">S</span></button>
+      <button class="bigpad" data-i="2" data-key="d"><span class="key">D</span></button>
+      <button class="bigpad" data-i="3" data-key="f"><span class="key">F</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== INSIGHT ===================== -->
+<section class="insight wrap">
+  <div class="inner reveal">
+    <span class="sec-label"><b>I</b> &nbsp; The habit</span>
+    <h2>You already do this. All day. Your fingers drum a rhythm on the desk while your brain works.</h2>
+  </div>
+  <p class="note reveal">It is the most honest thing your hands do at work. So we asked one question: what if that little beat actually went somewhere?</p>
+</section>
+
+<!-- ===================== TURN ===================== -->
+<section class="turn wrap">
+  <div class="inner reveal">
+    <span class="sec-label"><b>II</b> &nbsp; The idea</span>
+    <h2>What if the tap had power?</h2>
+    <p>Give that restless rhythm an output. Your workday gets a soundtrack, and the odd quiet superpower, without ever leaving the desk.</p>
+  </div>
+</section>
+
+<!-- ===================== MODE 1 ===================== -->
+<section class="mode wrap" id="instrument">
+  <div class="mode-grid">
+    <div class="mode-text reveal">
+      <span class="sec-label"><b>III</b> &nbsp; Instrument</span>
+      <h2>Tap. Pick a voice. Make something.</h2>
+      <p>Four pads, any instrument. Drum between meetings, sketch a piano line, loop it, record it. Choose a voice below, then play the pads up top.</p>
+      <div class="voices" role="group" aria-label="Pick an instrument voice">
+        <button class="voice active" data-voice="drums">Drums</button>
+        <button class="voice" data-voice="piano">Piano</button>
+        <button class="voice" data-voice="organ">Organ</button>
+        <button class="voice" data-voice="guitar">Guitar</button>
+      </div>
+    </div>
+    <div class="mode-media reveal">
+      <img class="mode-photo bw" alt="Close crop of fingertips tapping the woven-textile pads on Riff's walnut body." src="https://d8j0ntlcm91z4.cloudfront.net/user_3A6dIHr4CQoqC3nbjZ7ejRDgRsh/hf_20260622_083429_d8112085-62d9-4cff-9fb3-b3df0553ab4b.png" />
+    </div>
+  </div>
+</section>
+
+<!-- ===================== MODE 2 ===================== -->
+<section class="mode wrap" id="macro">
+  <div class="mode-grid flip">
+    <div class="mode-text reveal">
+      <span class="sec-label"><b>IV</b> &nbsp; The party trick</span>
+      <h2>Knock the right beat. Your computer obeys.</h2>
+      <p>Set a secret rhythm and Riff fires a shortcut. Wake the screen, start a timer, mute the call. It stays silent until you call it with a beat only you know.</p>
+      <div class="voices" aria-hidden="true">
+        <span class="voice active">wake</span><span class="voice">focus timer</span><span class="voice">mute call</span>
+      </div>
+    </div>
+    <div class="mode-media reveal">
+      <img class="mode-photo bw" alt="Riff at dusk with one pad glowing as a beat triggers a shortcut." src="https://d8j0ntlcm91z4.cloudfront.net/user_3A6dIHr4CQoqC3nbjZ7ejRDgRsh/hf_20260622_083432_815289c0-f8a1-42c8-9fe7-d93eb0a38f31.png" />
+    </div>
+  </div>
+</section>
+
+<!-- ===================== OBJECT ===================== -->
+<section class="object wrap" id="object">
+  <div class="object-head reveal">
+    <span class="sec-label"><b>V</b> &nbsp; The object</span>
+    <h2>Built to earn its spot on your desk.</h2>
+    <p>Solid walnut, woven-textile pads, a clip that hides underneath. Calm while you work, alive the second you play it. Hover any frame to see it in colour.</p>
+  </div>
+  <div class="bento reveal">
+    <div class="cell c1"><img class="bw" alt="Three-quarter hero view of the walnut Riff instrument." src="https://d8j0ntlcm91z4.cloudfront.net/user_3A6dIHr4CQoqC3nbjZ7ejRDgRsh/hf_20260622_083409_e902cb0a-d54c-477d-ba6f-5ebdbd5b2267.png" /></div>
+    <div class="cell c2"><img class="bw" alt="Top-down view of Riff's four pads in the walnut body." src="https://d8j0ntlcm91z4.cloudfront.net/user_3A6dIHr4CQoqC3nbjZ7ejRDgRsh/hf_20260622_083413_9d4069ad-edee-40db-a0f0-d5765de4fc19.png" /></div>
+    <div class="cell c3 note"><span class="k">Clips on in a second</span><span class="v">No screws. Grips almost any desk edge.</span></div>
+    <div class="cell c4 note inv"><span class="k">Silent by default</span><span class="v">Sound in your headphones, calm on your desk.</span></div>
+    <div class="cell c5"><img class="bw" alt="Side profile of Riff showing the slim wedge and clip." src="https://d8j0ntlcm91z4.cloudfront.net/user_3A6dIHr4CQoqC3nbjZ7ejRDgRsh/hf_20260622_083415_d0653803-9d56-4269-a652-df5fe75e4611.png" /></div>
+  </div>
+</section>
+
+<!-- ===================== VISION ===================== -->
+<section class="vision wrap">
+  <div class="vision-grid">
+    <div class="vision-text reveal">
+      <span class="sec-label"><b>VI</b> &nbsp; Why now</span>
+      <h2>Get in while it is still being built.</h2>
+      <p>Riff is heading to Kickstarter, and early backers decide if it gets made. Join now and you are not a customer waiting in line. You are a founding backer shaping the thing.</p>
+      <div class="stat-row">
+        <div class="stat"><div class="n">Day one</div><div class="l">The waitlist gets first access and the best price</div></div>
+        <div class="stat"><div class="n">4 voices</div><div class="l">Drums, piano, organ, guitar. More on the way</div></div>
+      </div>
+    </div>
+    <ul class="vision-list perks reveal">
+      <li class="perk"><span class="ic">01</span><div><b>First through the door</b><span>The launch link hits your inbox before anyone else, while early-bird pricing lasts.</span></div></li>
+      <li class="perk"><span class="ic">02</span><div><b>A real say</b><span>Vote on voices, colourways and the clip. Backers shape the final object.</span></div></li>
+      <li class="perk"><span class="ic">03</span><div><b>The honest build</b><span>Real progress from prototype to production, no hype, straight to your inbox.</span></div></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ===================== WAITLIST ===================== -->
+<section class="cta wrap" id="waitlist">
+  <div class="reveal">
+    <span class="sec-label" style="text-align:center"><b>VII</b> &nbsp; Be first through the door</span>
+    <h2>Get in before the first beat.</h2>
+    <p class="sub">Join the waitlist for launch-day access and founding-backer pricing. No spam. Just the build, and the day it goes live.</p>
+
+    <form class="signup" id="signupForm" novalidate>
+      <div class="field-row">
+        <div class="field"><label for="name">First name</label><input id="name" name="name" type="text" placeholder="Sid" autocomplete="given-name" /></div>
+        <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" placeholder="you@studio.com" autocomplete="email" required /></div>
+      </div>
+      <div class="err" id="formErr" aria-live="polite"></div>
+      <button type="submit" class="btn btn-primary">Claim my spot</button>
+      <p class="formhint">You'd be joining <b id="count">1,284</b> people already in line to back Riff.</p>
+    </form>
+
+    <div class="success" id="success" role="status" aria-live="polite">
+      <div class="pads" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h3>You're in.</h3>
+      <p id="successMsg">We'll send the launch link to your inbox first. Want to push us up the Kickstarter charts? Drag a friend in.</p>
+      <div class="share">
+        <button class="btn btn-ghost" id="shareBtn">Share Riff</button>
+        <a class="btn btn-primary" href="#top">Back to top</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <a href="#top" class="brand">Riff</a>
+    <small>Play in the margins &nbsp;/&nbsp; an instrument for the everyday desk</small>
+  </div>
+</footer>
+
+<!-- TODO (wiring): point the form at a real list provider via fetch POST. -->
+
+<script>
+(function(){
+  "use strict";
+  var reduce = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+
+  /* ===================== QUADTREE FIELD (Canvas 2D) ===================== */
+  var cv=document.getElementById('gl'), c2=cv&&cv.getContext?cv.getContext('2d'):null;
+  var W=0,H=0,DPR=1,leaves=[],pulses=[],mx=-9999,my=-9999,scroll=0,fieldStart=0;
+  var INK={r:20,g:19,b:16}, ACC={r:243,g:193,b:0};
+  function rnd(){ return Math.random(); }
+  function subdivide(x,y,w,h,d){
+    var minS=Math.min(W,H)*0.16;
+    var canSplit=(w>minS && h>minS && d<3);
+    var p = d<1?0.88:(0.46 - d*0.12);
+    if(canSplit && rnd()<p){
+      var mw=w/2, mh=h/2;
+      subdivide(x,y,mw,mh,d+1); subdivide(x+mw,y,mw,mh,d+1);
+      subdivide(x,y+mh,mw,mh,d+1); subdivide(x+mw,y+mh,mw,mh,d+1);
+    } else {
+      leaves.push({x:x,y:y,w:w,h:h,type:(rnd()<0.07?'solid':'empty'),seed:rnd()});
+    }
+  }
+  function genField(){
+    if(!c2) return;
+    DPR=Math.min(2, window.devicePixelRatio||1);
+    W=window.innerWidth; H=window.innerHeight;
+    cv.width=W*DPR; cv.height=H*DPR; cv.style.width=W+'px'; cv.style.height=H+'px';
+    c2.setTransform(DPR,0,0,DPR,0,0);
+    leaves=[]; subdivide(0,0,W,H,0);
+  }
+  function drawField(now){
+    if(!c2) return;
+    var t=(now-fieldStart)/1000;
+    c2.clearRect(0,0,W,H);
+    var scrollY=(1-scroll)*H;
+    for(var i=0;i<leaves.length;i++){
+      var L=leaves[i], cx=L.x+L.w/2, cy=L.y+L.h/2;
+      // base structure: thin outline only
+      c2.strokeStyle='rgba(20,19,16,0.05)'; c2.lineWidth=1;
+      c2.strokeRect(L.x+0.5,L.y+0.5,L.w-1,L.h-1);
+      if(L.type==='solid'){ c2.fillStyle='rgba(20,19,16,0.025)'; c2.fillRect(L.x,L.y,L.w,L.h); }
+      if(reduce) continue;
+      // interaction heat
+      var dx=cx-mx, dy=cy-my, d2=dx*dx+dy*dy;
+      var infl=Math.exp(-d2/(160*160));
+      var band=Math.exp(-((cy-scrollY)*(cy-scrollY))/(90*90));
+      var beat=0;
+      for(var pq=0;pq<pulses.length;pq++){
+        var age=(now-pulses[pq].t)/1000; if(age>1.5) continue;
+        var rad=age*Math.max(W,H)*0.6;
+        var pdx=cx-pulses[pq].x, pdy=cy-pulses[pq].y, dist=Math.sqrt(pdx*pdx+pdy*pdy);
+        var ring=Math.exp(-((dist-rad)*(dist-rad))/(70*70))*(1-age/1.5);
+        if(ring>beat) beat=ring;
+      }
+      var struct=Math.min(1, infl*0.9 + band*0.25);
+      if(struct>0.02){ c2.fillStyle='rgba(20,19,16,'+(struct*0.13).toFixed(3)+')'; c2.fillRect(L.x,L.y,L.w,L.h); }
+      if(beat>0.02){ c2.fillStyle='rgba('+ACC.r+','+ACC.g+','+ACC.b+','+(beat*0.45).toFixed(3)+')'; c2.fillRect(L.x,L.y,L.w,L.h); }
+    }
+  }
+  function fieldLoop(now){ drawField(now); if(!reduce) requestAnimationFrame(fieldLoop); }
+  if(c2){
+    genField(); fieldStart=performance.now();
+    window.addEventListener('resize', function(){ genField(); if(reduce) drawField(performance.now()); });
+    window.addEventListener('pointermove', function(e){ mx=e.clientX; my=e.clientY; });
+    window.addEventListener('pointerleave', function(){ mx=-9999; my=-9999; });
+    if(reduce){ drawField(performance.now()); } else { requestAnimationFrame(fieldLoop); }
+  }
+  window.RIFF={
+    beat:function(slot){ if(!c2)return; var s=(typeof slot==='number')?slot:rnd()*4; pulses.push({x:W*((s+0.5)/4), y:H*0.4, t:performance.now()}); if(pulses.length>6) pulses.shift(); },
+    setScroll:function(p){ scroll=p; }
+  };
+
+  /* ===================== AUDIO ===================== */
+  var AC=null, muted=false;
+  function ctx(){ if(!AC){ try{ AC=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ AC=null; } } return AC; }
+  function env(node,t,dur,peak){ var g=ctx().createGain(); g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(peak,t+0.008); g.gain.exponentialRampToValueAtTime(0.0001,t+dur); node.connect(g); g.connect(ctx().destination); return g; }
+  function kick(t){ if(!ctx()||muted)return; var o=ctx().createOscillator(); o.type='sine'; o.frequency.setValueAtTime(150,t); o.frequency.exponentialRampToValueAtTime(48,t+0.16); env(o,t,0.28,0.9); o.start(t); o.stop(t+0.3); }
+  function noiseBurst(t,dur,peak,hp){ if(!ctx()||muted)return; var n=ctx().createBufferSource(); var buf=ctx().createBuffer(1,ctx().sampleRate*dur,ctx().sampleRate); var d=buf.getChannelData(0); for(var i=0;i<d.length;i++){d[i]=Math.random()*2-1;} n.buffer=buf; var f=ctx().createBiquadFilter(); f.type='highpass'; f.frequency.value=hp||1200; n.connect(f); env(f,t,dur,peak); n.start(t); n.stop(t+dur); }
+  function snare(t){ noiseBurst(t,0.18,0.55,1400); }
+  function hat(t){ noiseBurst(t,0.05,0.3,7000); }
+  function tone(t,freq,type,dur,peak){ if(!ctx()||muted)return; var o=ctx().createOscillator(); o.type=type||'triangle'; o.frequency.setValueAtTime(freq,t); env(o,t,dur||0.4,peak||0.4); o.start(t); o.stop(t+(dur||0.4)+0.05); }
+  var VOICE='drums';
+  function sound(i){
+    if(!ctx())return; if(ctx().state==='suspended') ctx().resume();
+    var t=ctx().currentTime+0.001; var scale=[0,3,5,7]; var base=261.63*Math.pow(2,scale[i%4]/12);
+    if(VOICE==='drums'){ [kick,snare,hat,kick][i%4](t); }
+    else if(VOICE==='piano'){ tone(t,base*2,'triangle',0.5,0.45); tone(t,base,'sine',0.5,0.25); }
+    else if(VOICE==='organ'){ tone(t,base,'sawtooth',0.6,0.22); tone(t,base*2,'square',0.6,0.12); }
+    else { tone(t,base*1.5,'sawtooth',0.45,0.3); }
+  }
+
+  var bigpads=[].slice.call(document.querySelectorAll('.bigpad'));
+  function hitPad(i){
+    var pad=bigpads[i]; if(!pad)return; sound(i);
+    if(window.RIFF) window.RIFF.beat(i);
+    pad.classList.add('hit'); setTimeout(function(){ pad.classList.remove('hit'); },150);
+  }
+  bigpads.forEach(function(pad,i){ pad.addEventListener('click', function(){ hitPad(i); }); });
+  var keymap={a:0,s:1,d:2,f:3,'1':0,'2':1,'3':2,'4':3};
+  document.addEventListener('keydown', function(e){ if(e.repeat) return; var k=e.key.toLowerCase(); if(keymap.hasOwnProperty(k) && !document.body.classList.contains('intro-locked')){ hitPad(keymap[k]); } });
+
+  /* Intro */
+  var intro=document.getElementById('intro');
+  var ipads=[].slice.call(document.querySelectorAll('.ipad'));
+  var started=false;
+  function lightIPad(i,on){ if(ipads[i]) ipads[i].classList.toggle('lit',on); }
+  function runIntro(){
+    if(started)return; started=true;
+    if(ctx()&&ctx().state==='suspended') ctx().resume();
+    var sub=document.getElementById('introSub'); if(sub) sub.textContent='...';
+    if(reduce){ finishIntro(); return; }
+    var beats=[{i:0,fn:kick},{i:1,fn:snare},{i:2,fn:hat},{i:3,fn:kick},{i:0,fn:function(t){kick(t);tone(t,523.25,'triangle',0.5,0.4);}}];
+    var step=170, start=ctx()?ctx().currentTime:0;
+    beats.forEach(function(bt,idx){
+      if(ctx()&&!muted) bt.fn(start+idx*(step/1000));
+      setTimeout(function(){ lightIPad(bt.i,true); if(window.RIFF) window.RIFF.beat(bt.i); setTimeout(function(){lightIPad(bt.i,false);},130); }, idx*step);
+    });
+    setTimeout(finishIntro, beats.length*step+360);
+  }
+  function finishIntro(){ intro.classList.add('hide'); document.body.classList.remove('intro-locked'); setTimeout(function(){ if(intro) intro.style.display='none'; },950); }
+  document.getElementById('tapBegin').addEventListener('click', runIntro);
+  document.getElementById('skipIntro').addEventListener('click', function(){ started=true; finishIntro(); });
+
+  /* Mute */
+  var muteBtn=document.getElementById('muteBtn');
+  var iconOn='<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/>';
+  var iconOff='<path d="M11 5 6 9H2v6h4l5 4z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>';
+  muteBtn.addEventListener('click', function(){ muted=!muted; document.getElementById('muteIcon').innerHTML=muted?iconOff:iconOn; muteBtn.setAttribute('aria-pressed',String(muted)); });
+
+  /* Voices */
+  document.querySelectorAll('.voice[data-voice]').forEach(function(bt){
+    bt.addEventListener('click', function(){
+      document.querySelectorAll('.voice[data-voice]').forEach(function(x){x.classList.remove('active');});
+      bt.classList.add('active'); VOICE=bt.getAttribute('data-voice'); hitPad(0);
+    });
+  });
+
+  /* Scroll progress + field scroll */
+  var bar=document.getElementById('scrollbar');
+  function progress(){
+    var max=document.documentElement.scrollHeight-window.innerHeight;
+    var p=max>0?Math.min(1,Math.max(0,window.scrollY/max)):0;
+    if(bar) bar.style.width=(p*100).toFixed(2)+'%';
+    if(window.RIFF) window.RIFF.setScroll(p);
+    requestAnimationFrame(progress);
+  }
+  requestAnimationFrame(progress);
+
+  /* Reveal */
+  var io=new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add('in'); io.unobserve(e.target);} }); },{threshold:0.16});
+  document.querySelectorAll('.reveal').forEach(function(el){ io.observe(el); });
+
+  /* Waitlist */
+  var form=document.getElementById('signupForm');
+  var errEl=document.getElementById('formErr');
+  var success=document.getElementById('success');
+  var countEl=document.getElementById('count');
+  var KEY='riff_waitlist', base=1284;
+  var saved=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(saved&&saved.count){ countEl.textContent=saved.count.toLocaleString(); }
+  function validEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+  form.addEventListener('submit', function(ev){
+    ev.preventDefault(); errEl.textContent='';
+    var email=document.getElementById('email').value.trim();
+    var name=document.getElementById('name').value.trim();
+    if(!email){ errEl.textContent='Drop your email in so we can send you the launch link.'; document.getElementById('email').focus(); return; }
+    if(!validEmail(email)){ errEl.textContent='Hmm, that email looks off. Mind another look?'; document.getElementById('email').focus(); return; }
+    var rec={name:name,email:email,count:(saved&&saved.count?saved.count:base)+1,at:Date.now()};
+    try{ localStorage.setItem(KEY,JSON.stringify(rec)); }catch(e){}
+    countEl.textContent=rec.count.toLocaleString();
+    if(name){ document.getElementById('successMsg').textContent='Nice one, '+name.replace(/[<>&]/g,'')+'. You will get the launch link before anyone else. Want to push us up the charts? Drag a friend in.'; }
+    form.style.display='none'; success.classList.add('show');
+    success.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});
+    if(!reduce){ hitPad(0); setTimeout(function(){hitPad(1);},120); setTimeout(function(){hitPad(2);},240); setTimeout(function(){hitPad(3);},360); }
+  });
+  document.getElementById('shareBtn').addEventListener('click', function(){
+    var data={title:'Riff',text:'Riff turns the way you tap your desk into music. Join the waitlist before it hits Kickstarter.',url:location.href};
+    if(navigator.share){ navigator.share(data).catch(function(){}); }
+    else if(navigator.clipboard){ navigator.clipboard.writeText(data.url); this.textContent='Link copied'; }
+  });
+})();
+</script>
+</body>
+</html>
